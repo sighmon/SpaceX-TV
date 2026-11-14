@@ -61,6 +61,60 @@ final class CardResolutionCacheTests: XCTestCase {
         XCTAssertNil(cache.resolution(for: candidate, now: checkedAt.addingTimeInterval(900)))
     }
 
+    func testExpiredLiveResultSurvivesForFallbackWithoutPostponingRetry() throws {
+        var cache = CardResolutionCache()
+        let candidate = makeCandidate(fingerprint: "unchanged")
+        let streamURL = URL(string: "https://video.pscp.tv/live.m3u8")!
+        cache.record(
+            for: candidate, streamURL: streamURL, thumbnailURL: nil,
+            isLive: true, contentKind: .video, validFor: .liveStream, now: checkedAt
+        )
+        let now = checkedAt.addingTimeInterval(901)
+        XCTAssertNil(cache.resolution(for: candidate, now: now))
+        let fallback = try XCTUnwrap(cache.resolution(for: candidate, now: now, allowingExpired: true))
+        XCTAssertEqual(fallback.streamURL, streamURL)
+        XCTAssertEqual(fallback.isLive, true)
+        XCTAssertEqual(fallback.lastChecked, checkedAt)
+        XCTAssertNil(cache.resolution(for: candidate, now: now.addingTimeInterval(1)))
+
+        // A confirmed replay replaces the stale live state normally.
+        cache.record(
+            for: candidate, streamURL: streamURL, thumbnailURL: nil,
+            isLive: false, contentKind: .video, validFor: .resolvedStream, now: now
+        )
+        XCTAssertEqual(cache.resolution(for: candidate, now: now)?.isLive, false)
+    }
+
+    func testExpiredFallbackCannotBeUsedForChangedContent() {
+        var cache = CardResolutionCache()
+        cache.record(
+            for: makeCandidate(fingerprint: "old"),
+            streamURL: URL(string: "https://video.pscp.tv/live.m3u8")!, thumbnailURL: nil,
+            isLive: true, contentKind: .video, validFor: .liveStream, now: checkedAt
+        )
+        XCTAssertNil(cache.resolution(
+            for: makeCandidate(fingerprint: "new"),
+            now: checkedAt.addingTimeInterval(901), allowingExpired: true
+        ))
+    }
+
+    func testUnknownLinkedBroadcastIsNotUpcomingButExplicitPreLiveIs() {
+        var candidate = makeCandidate(fingerprint: "broadcast")
+        candidate.allowsDeferredStreamResolution = true
+        let discovery = BroadcastDiscovery()
+        let unknown = discovery.broadcast(from: candidate, streamURL: nil)
+        XCTAssertFalse(unknown.isUpcoming)
+        XCTAssertNil(unknown.isLive)
+        XCTAssertTrue(discovery.broadcast(from: candidate, streamURL: nil, isLive: false).isUpcoming)
+        let live = discovery.broadcast(
+            from: candidate, streamURL: URL(string: "https://video.pscp.tv/live.m3u8")!, isLive: true
+        )
+        XCTAssertEqual(live.isLive, true)
+        XCTAssertFalse(live.isUpcoming)
+        candidate.isUpcoming = true
+        XCTAssertTrue(discovery.broadcast(from: candidate, streamURL: nil).isUpcoming)
+    }
+
     func testDirectMediaRemainsCachedForSevenDays() {
         var cache = CardResolutionCache()
         let candidate = makeCandidate(fingerprint: "unchanged")

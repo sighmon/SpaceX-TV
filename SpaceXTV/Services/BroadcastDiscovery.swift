@@ -313,6 +313,20 @@ struct BroadcastDiscovery {
                         candidate: candidate,
                         broadcast: broadcast(from: candidate, streamURL: nil, isLive: false)
                     ))
+                } else if let previous = cardCache.resolution(for: candidate, allowingExpired: true),
+                          previous.hasUsableContent, previous.streamURL != nil {
+                    // A failed lookup is not a broadcast state change. Keep the last
+                    // successful result expired so the next refresh retries it.
+                    report.add("Keeping previous stream after failed recheck for \(statusURL.lastPathComponent): \(debugMessage(for: error))")
+                    selectedXItems.append(DiscoveredBroadcastItem(
+                        candidate: candidate,
+                        broadcast: broadcast(
+                            from: candidate,
+                            streamURL: previous.streamURL,
+                            thumbnailURL: candidate.thumbnailURL ?? previous.thumbnailURL,
+                            isLive: previous.isLive
+                        )
+                    ))
                 } else if candidate.allowsDeferredStreamResolution {
                     report.add("Deferring stream resolution for linked broadcast \(statusURL.lastPathComponent): \(debugMessage(for: error))")
                     cardCache.record(
@@ -367,10 +381,11 @@ struct BroadcastDiscovery {
         return BroadcastDiscoveryResult(broadcasts: broadcasts, report: report)
     }
 
-    private func broadcast(from candidate: BroadcastCandidate, streamURL: URL?, thumbnailURL: URL? = nil, isLive: Bool? = nil) -> Broadcast {
-        // Holding tiles without a webcast, or deferred X webcasts that have not produced a stream yet.
+    func broadcast(from candidate: BroadcastCandidate, streamURL: URL?, thumbnailURL: URL? = nil, isLive: Bool? = nil) -> Broadcast {
+        // Only explicit pre-live results or CMS holding tiles are upcoming.
+        // Unknown status after a failed lookup says nothing about whether a stream has started.
         let isUpcoming = isLive != true
-            && (candidate.isUpcoming || (streamURL == nil && candidate.allowsDeferredStreamResolution))
+            && (candidate.isUpcoming || (isLive == false && streamURL == nil && candidate.allowsDeferredStreamResolution))
         return Broadcast(
             title: candidate.title,
             subtitle: candidate.subtitle,
@@ -1569,15 +1584,20 @@ struct CardResolutionCache: Codable {
 
     /// Returns a prior successful (or safely-deferred) resolution for this candidate
     /// only if the stored fingerprint matches the candidate's current contentFingerprint.
-    mutating func resolution(for candidate: BroadcastCandidate, now: Date = Date()) -> CardResolutionEntry? {
+    mutating func resolution(
+        for candidate: BroadcastCandidate,
+        now: Date = Date(),
+        allowingExpired: Bool = false
+    ) -> CardResolutionEntry? {
         guard let k = Self.key(for: candidate) else { return nil }
         guard let entry = entries[k] else { return nil }
         guard let fp = candidate.contentFingerprint, entry.fingerprint == fp else {
             entries.removeValue(forKey: k)
             return nil
         }
-        if let expiresAt = entry.expiresAt, expiresAt <= now {
-            entries.removeValue(forKey: k)
+        if !allowingExpired, let expiresAt = entry.expiresAt, expiresAt <= now {
+            // Expiry requires revalidation, but retain the last result as a fallback
+            // if X is temporarily unavailable. Fingerprint changes still invalidate it.
             return nil
         }
         return entry
