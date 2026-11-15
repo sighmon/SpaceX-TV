@@ -18,7 +18,7 @@ struct SpaceXLaunchScheduleService {
     var session: URLSession = .shared
 
     private let tilesURL = URL(string: "https://content.spacex.com/api/spacex-website/launches-page-tiles/upcoming")!
-    private let timingsURL = URL(string: "https://sxcontent9668.azureedge.us/cms-assets/future_missions.json")!
+    private let timingsURL = URL(string: "https://content.spacex.com/cms-assets/future_missions.json")!
 
     func nextLaunch(now: Date = Date()) async throws -> NextLaunch {
         async let tiles = fetchUpcomingLaunchTiles()

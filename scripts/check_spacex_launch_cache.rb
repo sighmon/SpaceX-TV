@@ -17,7 +17,7 @@ TILES_URL = ENV.fetch(
 )
 TIMINGS_URL = ENV.fetch(
   "SPACEX_TV_LAUNCH_TIMINGS_URL",
-  "https://sxcontent9668.azureedge.us/cms-assets/future_missions.json"
+  "https://content.spacex.com/cms-assets/future_missions.json"
 )
 
 def log(message)
