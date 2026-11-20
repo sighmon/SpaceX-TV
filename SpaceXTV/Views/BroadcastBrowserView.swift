@@ -43,7 +43,7 @@ struct BroadcastBrowserView: View {
             case .all: return "All"
             case .broadcasts: return "Broadcasts"
             case .films: return "Films"
-            case .flightTests: return "Flight Tests"
+            case .flightTests: return "Starship"
             case .talks: return "Talks"
             }
         }
