@@ -546,7 +546,7 @@ struct BroadcastBrowserView: View {
 
             if !starshipFlightTests.isEmpty {
                 GridRow {
-                    sectionHeader("STARSHIP TEST FLIGHTS", width: width)
+                    sectionHeader("STARSHIP FLIGHTS", width: width)
                         .gridCellColumns(columnCount)
                 }
                 .id("starship-flight-tests-header")
